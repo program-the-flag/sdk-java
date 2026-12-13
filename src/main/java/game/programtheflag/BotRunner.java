@@ -123,15 +123,17 @@ public final class BotRunner {
                     client.close();
                 }
             });
+            var inputs = new InputLoop();
             client.onError(error -> {
                 // A reset can reach the server before an input from the last running snapshot.
                 if (error.recoverable() && error.code().equals("invalid_phase")) return;
-                if (!error.code().equals("rate_limited")) {
+                if (error.code().equals("rate_limited")) {
+                    inputs.nextInput = System.nanoTime() + 2 * inputs.period;
+                } else {
                     failure.compareAndSet(null, new IllegalStateException(error.code() + ": " + error.message()));
                     client.close();
                 }
             });
-            var inputs = new InputLoop();
             client.onConfig(config -> {
                 var assigned = client.assignedTeamId();
                 var display = name;
@@ -145,6 +147,7 @@ public final class BotRunner {
                 }
                 context.set(new Context(assigned, display, config.deepCopy()));
                 var rate = Math.max(1, config.path("maxInputRateHz").asInt(1));
+                inputs.period = Math.ceilDiv(1_000_000_000L, rate);
                 inputs.interval = Math.ceilDiv(config.path("tickRateHz").asInt(1), rate);
             });
             client.onSnapshot((state, tick) -> {
@@ -152,9 +155,19 @@ public final class BotRunner {
                     inputs.lastTick = -1;
                     return;
                 }
+                if (inputs.mapper != null && !state.scores().equals(inputs.lastScore)) {
+                    inputs.lastScore = state.scores();
+                    System.out.println("PTF_STATUS " + inputs.mapper.createObjectNode().put("version", 1)
+                            .put("event", "score").set("scores", inputs.mapper.valueToTree(inputs.lastScore)));
+                }
                 if (tick >= inputs.lastTick && inputs.lastTick >= 0 && tick - inputs.lastTick < inputs.interval) return;
+                long now = System.nanoTime();
+                if (invite == null && !tournament && !practice && now < inputs.nextInput) return;
                 var commands = strategy.inputs(state, context.get());
-                if (!commands.isEmpty()) client.sendInputs(commands);
+                if (!commands.isEmpty()) {
+                    client.sendInputs(commands);
+                    inputs.nextInput = Math.max(inputs.nextInput + inputs.period, now + inputs.period * 3 / 4);
+                }
                 inputs.lastTick = tick;
             });
             try (client; var listener = invite == null ? null : client.listenLocalPractice(
@@ -221,5 +234,10 @@ public final class BotRunner {
     private static final class InputLoop {
         long interval = 1;
         long lastTick = -1;
+        long period;
+        long nextInput = System.nanoTime();
+        List<Protocol.TeamScore> lastScore;
+        final com.fasterxml.jackson.databind.ObjectMapper mapper = System.getenv("PTF_MATCH_SECONDS") == null
+                ? null : new com.fasterxml.jackson.databind.ObjectMapper();
     }
 }

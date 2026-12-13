@@ -51,8 +51,8 @@ class Play {
             } finally { Files.deleteIfExists(temp); }
         }
         var command = new ArrayList<>(List.of(binary.toString(), "--controller", root.resolve("bot/Controller.java").toString()));
-        // Both wrappers forward the complete "play ..." argument list.
-        command.addAll(Arrays.asList(args).subList(2, args.length));
+        // Only "play" is a wrapper command. Forward the game modes to the CLI.
+        command.addAll(Arrays.asList(args).subList(args[1].equals("play") ? 2 : 1, args.length));
         System.exit(new ProcessBuilder(command)
             .inheritIO().start().waitFor());
     }

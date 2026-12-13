@@ -279,6 +279,18 @@ public final class PlayerClient {
         return request("POST", "matches/" + seg(id) + "/player-team", JSON.createObjectNode().put("name", name).put("password", password), Map.of());
     }
     /**
+     * Get a terminal key for your disconnected team using its current claimId. This replaces any previous terminal key and preserves the original controller key.
+     * @param id Match ID (matchId or the listing’s gameId).
+     * @param claimId Current reservation claim returned by joining or resuming.
+     * @return Reservation with the same claimId and a separate terminal key.
+     * @throws ApiException if the service rejects the request
+     * @throws IOException if the request or response cannot be read
+     * @throws InterruptedException if the calling thread is interrupted
+     */
+    public JsonNode connectTeam(String id, String claimId) throws IOException, InterruptedException {
+        return request("POST", "matches/" + seg(id) + "/player-team/connect", Map.of("claimId", claimId), Map.of());
+    }
+    /**
      * Recover your reservation using the match ID and current claimId. Save the returned replacement claimId and credential for subsequent calls.
      * @param id Match ID (matchId or the listing’s gameId).
      * @param claimId Current reservation claim returned by joining or resuming.
@@ -328,6 +340,7 @@ public final class PlayerClient {
 
     /**
      * Create a practice lobby. Use presetId for an exercise. Use an empty object for the scripted course, mapId for a built-in field, or a released stage preset. The controller must signal readiness to start. Returns arenaId, hostWebsocketPath, controllerWebsocketPath and controllerCredential.
+     * For 1v1, a built-in field or a released stage, set {@code opponent} to {@code cpu_advanced} for a stronger opponent. The default is {@code cpu}.
      * @param setup Empty object for the scripted course, or exactly one of presetId for an exercise, mapId for a built-in field or preset with tournamentId, stage and side.
      * @return Practice descriptor with arenaId, socket paths and controllerCredential.
      * @throws ApiException if the service rejects the request

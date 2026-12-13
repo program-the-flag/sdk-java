@@ -97,7 +97,7 @@ public final class Protocol {
      * @param angularVelocity Rotation rate in radians per second, positive clockwise on screen.
      * @param jailed Whether the unit is currently imprisoned.
      * @param carryingFlagId Carried flag's ID, or null when the unit carries none.
-     * @param jailLocked Whether the post-tag lock still prevents a jailbreak for this unit.
+     * @param jailLocked Whether the jail lock still prevents movement and rescue after a tag or hazard.
      */
     public record UnitState(
             String id,

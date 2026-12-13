@@ -1,3 +1,5 @@
+// Edit inputs and optional setup here. The SDK runner handles lobby phases and reconnects.
+// From the SDK checkout, run ./gradlew play bot test after edits.
 import com.fasterxml.jackson.databind.JsonNode;
 import game.programtheflag.BotRunner;
 import game.programtheflag.Protocol.*;

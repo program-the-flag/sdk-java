@@ -8,8 +8,8 @@ group = "game.programtheflag"
 version = "0.1.0"
 
 application {
-    mainClass.set("game.programtheflag.PracticeMatch")
-    applicationName = "ptf-practice-match"
+    mainClass.set("game.programtheflag.PracticeExample")
+    applicationName = "ptf-practice-example"
 }
 
 // Build each controller separately so edits to one never affect the other.
@@ -130,9 +130,9 @@ tasks.withType<Jar>().configureEach {
     }
 }
 
-tasks.register<JavaExec>("practice-match") {
+tasks.register<JavaExec>("practice-example") {
     group = "application"
-    description = "Run the editable controller in a hosted Practice arena."
+    description = "Run the circle-driving tutorial in a hosted Practice arena."
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass.set(application.mainClass)
     standardInput = System.`in`

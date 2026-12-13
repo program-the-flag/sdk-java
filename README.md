@@ -10,23 +10,29 @@ Open the [capture demo](https://programtheflag.dev/how-to-play.html#demo), try t
 
 The command opens the demo in your default browser and pairs automatically. Allow local network access if prompted. If needed, choose **Connect manually** in the SDK tab and paste the pairing code from your terminal. The bot joins, signals ready, picks up the flag, brakes, turns, and accelerates home. Edit the strategy in `src/main/java/game/programtheflag/HowToPlayDemo.java`. When testing on another origin, use the command shown on that page.
 
-## 2. Run a practice match
+## 2. Try the circle-driving tutorial
 
 From the same checkout, start a private hosted Practice arena. For a local server, set `PTF_SERVER_URL` to its origin first.
 
 ```sh
-./gradlew practice-match
+./gradlew practice-example
 ```
 
-Sign in when prompted and open **Watch practice** in a browser signed into the same account. The first unit circles on open grass. Press Ctrl+C to end the arena. In `controls` in `src/main/java/game/programtheflag/PracticeMatch.java`, change the turn input from `0.75f` to `0`. Run the command again and open its new watch link to see the runner accelerate straight ahead.
+Sign in when prompted and open **Watch practice** in a browser signed into the same account. The first unit circles on open grass. Press Ctrl+C to end the arena. In `controls` in `src/main/java/game/programtheflag/PracticeExample.java`, change the turn input from `0.75f` to `0`. Run the command again and open its new watch link to see the runner accelerate straight ahead.
 
 ## Play with your own controller
 
+After editing your strategy, run `./gradlew play bot test` or choose **Bots → Test my bot**. The [offline check](PLAYER_GUIDE.md#test-your-bot) runs the actual controller through a match and tournament, including resets, disconnects and a new roster. Append the path to a trusted `bot.toml` to test a separate project.
+
+Run `./gradlew practice` to start hosted Practice on Grass Field with your edited bot. The CLI uses your active profile or `PTF_SERVER_URL` and prompts for sign-in when needed.
+
 Edit `bot/Controller.java` in the standalone checkout and run `./gradlew play` to open the player TUI with your bot selected. On Windows use `gradlew.bat play`. Choose **Play against CPU** for a default match with a live score and clock, or **Practice with this bot** to choose a scripted course, built-in map, or released tournament preset. Sign in, review your controller and roster, then start Practice. Choose **Watch in browser** to see it run.
 
-In **Practice**, choose **Obstacle Course** or **1v1**, then **Start locally** or **Start online**. See [Practice exercises](PLAYER_GUIDE.md#practice-exercises). Run `./gradlew play practice list` for IDs, `./gradlew play practice --preset 1v1` for hosted play or `./gradlew play local --preset obstacle-course` for browser-hosted play. The player API exposes `practicePresets()`. Supply the chosen ID as `presetId` when creating Practice.
+Already reserved a team in Games? In the player menu, check the server under **Profiles** (6), then press **4** for **Matches**. Sign in with the same account and select **Connect bot** for your match and team. Press Enter to start the bot. Your browser key stays valid.
 
-For an official tournament, run `./gradlew play enter TOURNAMENT_ID` from this checkout. The command builds your edited starter, registers or resumes your team, and waits for fixtures. For headless sign-in or a team key already issued by the website, see the [tournament launch instructions](PLAYER_GUIDE.md#enter-or-resume-from-a-terminal).
+In **Practice**, choose **Obstacle Course** or **1v1**, then **Start locally** or **Start online**. See [Practice exercises](PLAYER_GUIDE.md#practice-exercises). Run `./gradlew practice list` for IDs, `./gradlew practice --preset 1v1` for hosted play or `./gradlew play local --preset obstacle-course` for browser-hosted play. The player API exposes `practicePresets()`. Supply the chosen ID as `presetId` when creating Practice.
+
+For an official tournament, run `./gradlew tournament join TOURNAMENT_ID` from this checkout. The command builds your edited starter, registers or resumes your team, and waits for fixtures. For headless sign-in or a team key already issued by the website, see the [tournament launch instructions](PLAYER_GUIDE.md#enter-or-resume-from-a-terminal).
 
 Your starter receives each fixture's resolved terrain and roster through `context.config()`. Use the current unit radius for wall clearance when planning a route. [Read the fixture map](BOT_CONTRACT.md#read-the-fixture-map).
 
@@ -34,11 +40,11 @@ Your starter receives each fixture's resolved terrain and roster through `contex
 
 ## Host or join a match
 
-For a local game, set `PTF_SERVER_URL` to the origin of the player's homepage. Run `gradle installDist` from this checkout, then choose a journey.
+For a local game, set `PTF_SERVER_URL` to the origin of the player's homepage.
 
 ```sh
-build/install/ptf-practice-match/bin/ptf-practice-match host
-build/install/ptf-practice-match/bin/ptf-practice-match join LOBBY_ID
+./gradlew match host
+./gradlew match join LOBBY_ID
 ```
 
 Join accepts the full ID or the unique eight-character ID in Games and obtains a fresh team key. To play again, run the same controller with the new ID. For an existing reservation, Games provides a command with your private environment. Pass `--replace` only to revoke its current key and disconnect its bot. Set `PTF_TEAM_NAME` for a custom team name and `PTF_MATCH_PASSWORD` for a private lobby. See [player workflows](PLAYER_GUIDE.md).
@@ -104,7 +110,7 @@ client.connect().join();
 
 ## Browser-local Practice
 
-Sign in and open [Local Practice](https://programtheflag.dev/practice/local/). Choose your map and configure external or CPU teams, then click **Apply settings**. Open **Connect bot** for your team, select Java, and run the complete command from this checkout. It runs your strategy in `bot/Controller.java`. Allow local-network access, then click **Start match** in the browser. Each external team can use a separate checkout. The **Local Practice** action in `ptf` can also manage all of your projects in one terminal.
+Sign in and open [Local Practice](https://programtheflag.dev/practice/local/). Select a map and choose **External**, **CPU** or **CPU - Advanced** for each team, then click **Apply settings**. Open **Connect bot** for your team, select Java, and run the complete command from this checkout. It runs your strategy in `bot/Controller.java`. Allow local-network access, then click **Start match** in the browser. Each external team can use a separate checkout. The **Local Practice** action in `ptf` can also manage all of your projects in one terminal.
 
 ## Tournament controller
 
@@ -232,8 +238,8 @@ for validation and reconnect behavior.
 ## Hosted CPU teams
 
 A team's optional match-configuration `controllerType` is `"external"` (the
-default) or `"cpu"`. The host selects CPU ownership in the lobby; CPU
-teams reject external SDK joins with `cpu_team`. Reset to the lobby and choose
+default), `"cpu"` or `"cpu_advanced"`. The host selects the controller in the
+lobby. Both CPU types reject external SDK joins with `cpu_team`. Reset to the lobby and choose
 External before connecting an SDK controller. CPU inputs use the same replay
 format as external inputs.
 
