@@ -1,0 +1,83 @@
+import com.fasterxml.jackson.databind.JsonNode;
+import game.programtheflag.BotRunner;
+import game.programtheflag.Protocol.*;
+import java.util.ArrayList;
+import java.util.List;
+
+final class Controller implements BotRunner.Strategy {
+    // Use the assigned team ID to find our runners. The setup may also supply a custom team name.
+    // The SDK sends this formation in the lobby, then signals ready after acknowledgement.
+    @Override
+    public ConfigureTeamPayload setup(StateSnapshot state, BotRunner.Context context) {
+        var runners = state.units().stream().filter(u -> u.teamId().equals(context.teamId())).toList();
+        var flag = state.flags().stream().filter(f -> !f.teamId().equals(context.teamId())).findFirst();
+        if (runners.size() != 2 || flag.isEmpty() || !fitsOpening(context.config())) {
+            return new ConfigureTeamPayload(context.teamName(), List.of());
+        }
+
+        // Face the flag from opposite ends of midfield, just inside our own half.
+        var target = flag.get().position();
+        float x = target.x() > 50 ? 48 : 52;
+        var units = new ArrayList<UnitSetup>();
+        for (int i = 0; i < runners.size(); i++) {
+            float y = i == 0 ? 5 : 55;
+            float angle = (float) Math.atan2(target.y() - y, target.x() - x);
+            units.add(new UnitSetup(runners.get(i).id(), i == 0 ? "North" : "South", new Vec2(x, y), angle));
+        }
+        return new ConfigureTeamPayload(context.teamName(), units);
+    }
+
+    @Override
+    public List<UnitInput> inputs(StateSnapshot state, BotRunner.Context context) {
+        var commands = new ArrayList<UnitInput>();
+        var config = context.config();
+        if (config == null) return commands;
+        for (var team : config.path("teams")) {
+            if (!team.path("id").asText().equals(context.teamId())) continue;
+            var home = team.path("territory");
+            double homeX = home.path("x").asDouble() + home.path("width").asDouble() / 2;
+            double homeY = home.path("y").asDouble() + home.path("height").asDouble() / 2;
+            for (var unit : state.units()) {
+                if (!unit.teamId().equals(context.teamId()) || unit.jailed()) continue;
+                if (unit.carryingFlagId() == null) {
+                    commands.add(new UnitInput(unit.id(), 1, 0, 0));
+                } else {
+                    double homeAngle = Math.atan2(homeY - unit.position().y(), homeX - unit.position().x());
+                    commands.add(returnWithFlag(unit, homeAngle));
+                }
+            }
+        }
+        return commands;
+    }
+
+    private static UnitInput returnWithFlag(UnitState unit, double homeAngle) {
+        // Keep the throttle open while steering toward home.
+        double error = headingError(unit, homeAngle);
+        return new UnitInput(unit.id(), 1, 0, steer(unit, error));
+    }
+
+    // Take the short turn and damp the remaining spin.
+    private static double headingError(UnitState unit, double target) {
+        double difference = target - unit.rotation();
+        return Math.atan2(Math.sin(difference), Math.cos(difference));
+    }
+
+    private static float steer(UnitState unit, double error) {
+        return (float) Math.clamp(2 * error - unit.angularVelocity(), -1, 1);
+    }
+
+    // Use ordinary starting positions on layouts where these two lanes may be blocked.
+    private static boolean fitsOpening(JsonNode config) {
+        if (config == null) return false;
+        var map = config.path("map");
+        var jail = map.path("home").path("jail");
+        if (!map.path("symmetryAxis").asText().equals("vertical") || map.path("field").path("width").asDouble() != 100
+                || map.path("field").path("height").asDouble() != 60 || !map.path("terrain").isEmpty()
+                || jail.path("x").asDouble() + jail.path("width").asDouble() >= 45) return false;
+        for (var flag : map.path("home").path("flags")) {
+            if (flag.path("position").path("x").asDouble() + map.path("flagZoneRadius").asDouble() >= 45) return false;
+        }
+        for (var type : config.path("roster")) if (type.path("radius").asDouble() > 2) return false;
+        return true;
+    }
+}

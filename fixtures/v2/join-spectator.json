@@ -1,0 +1,11 @@
+{
+  "type": "join",
+  "sequence": 1,
+  "tick": 0,
+  "payload": {
+    "role": "spectator",
+    "teamId": null,
+    "clientName": "contract-test",
+    "credential": null
+  }
+}
