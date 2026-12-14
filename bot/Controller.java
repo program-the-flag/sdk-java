@@ -1,4 +1,4 @@
-// Edit inputs and optional setup here. The SDK runner handles lobby phases and reconnects.
+// Edit your strategy here. The runner handles readiness, pacing and reconnects.
 // From the SDK checkout, run ./gradlew play bot test after edits.
 import com.fasterxml.jackson.databind.JsonNode;
 import game.programtheflag.BotRunner;
@@ -7,6 +7,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class Controller implements BotRunner.Strategy {
+    // The first lobby calls setup directly. Later matches call onReset(MATCH) before setup.
+    // A field reset calls onReset(ROUND) without another setup or restarting the clock.
+    @Override
+    public void onReset(BotRunner.ResetReason reason, BotRunner.Context context) {
+        // Clear round memory here. Clear match memory only when reason == BotRunner.ResetReason.MATCH.
+    }
+
     // Use the assigned team ID to find our runners. The setup may also supply a custom team name.
     // The SDK sends this formation in the lobby, then signals ready after acknowledgement.
     @Override
@@ -36,8 +43,12 @@ public final class Controller implements BotRunner.Strategy {
         return new ConfigureTeamPayload(context.teamName(), units);
     }
 
+    // inputs runs only during play. Pauses freeze the clock and score breaks count.
+    // Calls can skip ticks. For a timed opening, check context.elapsedSeconds() < 3 in each call.
     @Override
     public List<UnitInput> inputs(StateSnapshot state, BotRunner.Context context) {
+        // Return one command per free unit on every call, even while waiting.
+        // Set all three axes to zero for neutral units. An empty list skips the entire send.
         var commands = new ArrayList<UnitInput>();
         var config = context.config();
         if (config == null) return commands;

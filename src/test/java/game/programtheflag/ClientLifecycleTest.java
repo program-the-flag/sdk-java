@@ -27,6 +27,88 @@ final class ClientLifecycleTest {
     private record Headers(String access, String credential, String team) {}
 
     @Test
+    void runnerRepeatsOpeningAndDeliversOneCallbackPerReset() throws Exception {
+        record Call(String action, long tick, double seconds) {}
+        var calls = new LinkedBlockingQueue<Call>();
+        var lifecycle = new BotRunner.Lifecycle(new BotRunner.Strategy() {
+            @Override public void onReset(BotRunner.ResetReason reason, BotRunner.Context context) {
+                calls.add(new Call(reason.name(), context.tick(), context.elapsedSeconds()));
+            }
+
+            @Override public Protocol.ConfigureTeamPayload setup(Protocol.StateSnapshot state, BotRunner.Context context) {
+                calls.add(new Call("setup", context.tick(), context.elapsedSeconds()));
+                return BotRunner.Strategy.super.setup(state, context);
+            }
+
+            @Override public List<Protocol.UnitInput> inputs(Protocol.StateSnapshot state, BotRunner.Context context) {
+                String action = context.elapsedSeconds() < 3 ? "hold" : "attack";
+                calls.add(new Call(action, context.tick(), context.elapsedSeconds()));
+                return List.of();
+            }
+        });
+        String config = """
+                {"seed":1,"field":{},"teams":[],"roster":[],"terrain":[],"tickRateHz":%d,"maxInputRateHz":20}
+                """;
+        String running = """
+                {"phase":"running","scores":[],"teams":[],"units":[],"flags":[]}
+                """;
+        String lobby = running.replace("running", "lobby");
+        String paused = running.replace("running", "paused");
+        String reset = "{\"eventId\":4,\"kind\":\"match_reset\",\"message\":\"reset\"}";
+        String round = "{\"eventId\":3,\"kind\":\"round_reset\",\"message\":\"reset\"}";
+        try (var server = new Fixture(); var client = server.client()) {
+            lifecycle.bind(client, "red", "Runners", false);
+            var connected = client.connect();
+            var peer = server.join();
+            welcome(peer);
+            connected.get(2, TimeUnit.SECONDS);
+            send(peer, "match_config", 0, config.formatted(20));
+            send(peer, "state_snapshot", 0, lobby);
+            send(peer, "state_snapshot", 0, lobby);
+            assertEquals(new Call("setup", 0, 0), calls.poll(2, TimeUnit.SECONDS));
+            for (int hz : List.of(20, 60)) {
+                send(peer, "state_snapshot", hz / 2, running);
+                send(peer, "state_snapshot", hz / 2, paused);
+                send(peer, "state_snapshot", hz / 2, running);
+                send(peer, "state_snapshot", 3 * hz, running);
+                assertEquals(new Call("hold", hz / 2, 0.5), calls.poll(2, TimeUnit.SECONDS));
+                assertEquals(new Call("hold", hz / 2, 0.5), calls.poll(2, TimeUnit.SECONDS));
+                assertEquals(new Call("attack", 3 * hz, 3), calls.poll(2, TimeUnit.SECONDS));
+                send(peer, "game_event", 4 * hz, round.replace("round_reset", "scored"));
+                send(peer, "game_event", 5 * hz, round);
+                send(peer, "game_event", 5 * hz, round);
+                send(peer, "state_snapshot", 6 * hz, running);
+                assertEquals(new Call("ROUND", 5 * hz, 5), calls.poll(2, TimeUnit.SECONDS));
+                assertEquals(new Call("attack", 6 * hz, 6), calls.poll(2, TimeUnit.SECONDS));
+
+                if (hz == 20) send(peer, "game_event", 0, reset);
+                send(peer, "match_config", 0, config.formatted(60));
+                send(peer, "state_snapshot", 0, lobby);
+                if (hz == 60) send(peer, "game_event", 0, reset);
+                send(peer, "state_snapshot", 0, lobby);
+                assertEquals(new Call("MATCH", 0, 0), calls.poll(2, TimeUnit.SECONDS));
+                assertEquals(new Call("setup", 0, 0), calls.poll(2, TimeUnit.SECONDS));
+            }
+            send(peer, "state_snapshot", 90, running);
+            assertEquals(new Call("hold", 90, 1.5), calls.poll(2, TimeUnit.SECONDS));
+        }
+        // A reconnect in play preserves memory. A missed lobby with a tick rewind starts a new fixture.
+        for (int tick : List.of(120, 30, 0)) {
+            try (var server = new Fixture(); var client = server.client()) {
+                lifecycle.bind(client, "red", "Runners", false);
+                var connected = client.connect();
+                var peer = server.join();
+                welcome(peer);
+                connected.get(2, TimeUnit.SECONDS);
+                send(peer, "match_config", tick, config.formatted(60));
+                send(peer, "state_snapshot", tick, tick == 0 ? lobby : running);
+                if (tick < 120) assertEquals(new Call("MATCH", tick, tick / 60.0), calls.poll(2, TimeUnit.SECONDS));
+                assertEquals(new Call(tick == 0 ? "setup" : "hold", tick, tick / 60.0), calls.poll(2, TimeUnit.SECONDS));
+            }
+        }
+    }
+
+    @Test
     void lobbySetupSurvivesEitherResetDeliveryOrder() throws Exception {
         try (var server = new Fixture(); var client = server.client()) {
             client.lobbySetup(state -> new Protocol.ConfigureTeamPayload("Runners", List.of()));

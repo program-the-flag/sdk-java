@@ -1,32 +1,38 @@
 # Program the Flag Java SDK
 
+[Game reference](GAME.md) · [What do you want your bot to do?](GAME.md#what-do-you-want-your-bot-to-do)
+
+Working with a coding agent? See [controller instructions](AGENTS.md) for `bot/Controller.java`, offline checks and private Practice.
+
 ## 1. Capture a flag in the browser demo
 
-Open the [capture demo](https://programtheflag.dev/how-to-play.html#demo), try the Browser tab and its copyable JavaScript, or select your SDK tab and run this command from the standalone SDK checkout.
+Open the [capture demo](https://programtheflag.dev/how-to-play.html#demo). On the **Browser** tab, paste the three JavaScript blocks into the console in order. To try the same demo from the SDK, select its tab and run the command below from the standalone checkout. Use JDK 21. On Windows, replace `./gradlew` with `gradlew.bat` in each command.
 
 ```sh
 ./gradlew how-to-play-demo
 ```
 
-The command opens the demo in your default browser and pairs automatically. Allow local network access if prompted. If needed, choose **Connect manually** in the SDK tab and paste the pairing code from your terminal. The bot joins, signals ready, picks up the flag, brakes, turns, and accelerates home. Edit the strategy in `src/main/java/game/programtheflag/HowToPlayDemo.java`. When testing on another origin, use the command shown on that page.
+The command opens the demo in your default browser and pairs automatically. Allow local network access if prompted. If needed, choose **Connect manually** in the SDK tab and paste the pairing code from your terminal. The bot joins, signals ready, picks up the flag, brakes, turns, and accelerates home. The demo strategy lives in `src/main/java/game/programtheflag/HowToPlayDemo.java`. When testing on another origin, use the command shown on that page.
 
-## 2. Try the circle-driving tutorial
+## 2. Play your first match with the editable starter
 
-From the same checkout, start a private hosted Practice arena. For a local server, set `PTF_SERVER_URL` to its origin first.
+The capture demo uses its own scripts. From this public SDK checkout, run `./gradlew play` to open the player menu. Choose **Local Practice** and allow local-network access in the browser if prompted. No account is required.
 
-```sh
-./gradlew practice-example
-```
+1. Select **Grass Field** (`grass_field`), two runners per team, Team 1 **External** and Team 2 **CPU**. Click **Apply settings**.
+2. In the terminal, choose **Assign bot to …** and accept `bot/Controller.java`.
+3. When your team is ready, click **Start match** in the browser. Watch North and South sprint toward the flag. The carrier brakes and turns before heading home.
 
-Sign in when prompted and open **Watch practice** in a browser signed into the same account. The first unit circles on open grass. Press Ctrl+C to end the arena. In `controls` in `src/main/java/game/programtheflag/PracticeExample.java`, change the turn input from `0.75f` to `0`. Run the command again and open its new watch link to see the runner accelerate straight ahead.
+## 3. Edit your bot and test it offline
 
-## Play with your own controller
+Follow [Build your bot](https://programtheflag.dev/how-to-play.html#bot) to change only `returnWithFlag` in `bot/Controller.java`. Save, click **Reset match** in the browser, choose **Restart …** in the terminal, then start the match again. Compare the carrier’s running turn with the original stop. The lesson includes the original function to undo the edit.
 
 After editing your strategy, run `./gradlew play bot test` or choose **Bots → Test my bot**. The [offline check](PLAYER_GUIDE.md#test-your-bot) runs the actual controller through a match and tournament, including resets, disconnects and a new roster. Append the path to a trusted `bot.toml` to test a separate project.
 
+## 4. Practice and compete
+
 Run `./gradlew practice` to start hosted Practice on Grass Field with your edited bot. The CLI uses your active profile or `PTF_SERVER_URL` and prompts for sign-in when needed.
 
-Edit `bot/Controller.java` in the standalone checkout and run `./gradlew play` to open the player TUI with your bot selected. On Windows use `gradlew.bat play`. Choose **Play against CPU** for a default match with a live score and clock, or **Practice with this bot** to choose a scripted course, built-in map, or released tournament preset. Sign in, review your controller and roster, then start Practice. Choose **Watch in browser** to see it run.
+In the player menu, choose **Play against CPU** for a default match with a live score and clock, or **Practice with this bot** to choose a scripted course, built-in map, or released tournament preset. Sign in, review your controller and roster, then start Practice. Choose **Watch in browser** to see it run.
 
 Already reserved a team in Games? In the player menu, check the server under **Profiles** (6), then press **4** for **Matches**. Sign in with the same account and select **Connect bot** for your match and team. Press Enter to start the bot. Your browser key stays valid.
 
@@ -35,6 +41,8 @@ In **Practice**, choose **Obstacle Course** or **1v1**, then **Start locally** o
 For an official tournament, run `./gradlew tournament join TOURNAMENT_ID` from this checkout. The command builds your edited starter, registers or resumes your team, and waits for fixtures. For headless sign-in or a team key already issued by the website, see the [tournament launch instructions](PLAYER_GUIDE.md#enter-or-resume-from-a-terminal).
 
 Your starter receives each fixture's resolved terrain and roster through `context.config()`. Use the current unit radius for wall clearance when planning a route. [Read the fixture map](BOT_CONTRACT.md#read-the-fixture-map).
+
+The runner calls `setup` in the lobby and `inputs` during play. Use `context.tick()` or `context.elapsedSeconds()` to time decisions. Clear stored targets in the optional `onReset` callback, which distinguishes new matches from field resets. [See the three-second opening example](API.md#controller-callbacks).
 
 [Browse the Java API reference](API.md). It covers the account client, JSON requests, socket callbacks and protocol records. For searchable signatures, parameters, return values and exceptions, run `gradle javadoc` in the standalone checkout and open `build/docs/javadoc/index.html`.
 
@@ -57,37 +65,11 @@ See `BOT_CONTRACT.md` in the export for the launch contract.
 The SDK targets Java 21 and uses the standard HTTP/WebSocket client, Jackson
 for JSON control messages, and MessagePack for state frames.
 
-Claim an open team in Games to obtain its WebSocket URL, team ID and credential. Supply them through your environment.
+### Connect to a reserved team
 
-```java
-var client = new ProgramTheFlagClient(
-    System.getenv("PTF_URL"),
-    System.getenv("PTF_TEAM_ID"),
-    System.getenv("PTF_CREDENTIAL"),
-    "my-controller"
-);
-var readySent = new java.util.concurrent.atomic.AtomicBoolean();
-var interval = new java.util.concurrent.atomic.AtomicLong(100_000_000L);
-var nextInput = new java.util.concurrent.atomic.AtomicLong();
-client.onConfig(cfg -> interval.set((long)Math.ceil(1e9 / Math.min(20, cfg.required("maxInputRateHz").asDouble()))));
-client.onSnapshot((snapshot, tick) -> {
-    if (snapshot.phase().equals("lobby")) {
-        if (readySent.compareAndSet(false, true)) client.setTeamReady(true);
-        return;
-    }
-    readySent.set(false);
-    long now = System.nanoTime();
-    if (!snapshot.phase().equals("running") || now < nextInput.get()) return;
-    nextInput.set(now + interval.get());
-    var inputs = snapshot.units().stream()
-        .filter(unit -> unit.teamId().equals(client.assignedTeamId())).limit(1)
-        .filter(unit -> !unit.jailed())
-        .map(unit -> new Protocol.UnitInput(unit.id(), 0.5f, 0, 0.75f))
-        .toList();
-    client.sendInputs(inputs);
-});
-client.connect().join();
-```
+In **Games → Connect your bot**, copy the launch command for your SDK and shell. Run it in this checkout to start `bot/Controller.java`. Keep the command private. The runner handles setup, readiness, input pacing and reconnection.
+
+For a custom low-level client, use the WebSocket URL, assigned team ID and credential from the reservation. Install your callbacks before connecting.
 
 Wait for `connect()` to complete before sending commands. You can reconnect the
 same client after `onClose`. `onError` receives structured server rejections.
@@ -95,7 +77,7 @@ same client after `onClose`. `onError` receives structured server rejections.
 `ClientException.kind()`. Scores use a `long` to represent the full unsigned
 32-bit wire range.
 
-For a private arena created at `/practice/`, use the URL displayed by the
+For a private arena created at `/practice/online/`, use the URL displayed by the
 browser:
 
 ```java
@@ -110,7 +92,7 @@ client.connect().join();
 
 ## Browser-local Practice
 
-Sign in and open [Local Practice](https://programtheflag.dev/practice/local/). Select a map and choose **External**, **CPU** or **CPU - Advanced** for each team, then click **Apply settings**. Open **Connect bot** for your team, select Java, and run the complete command from this checkout. It runs your strategy in `bot/Controller.java`. Allow local-network access, then click **Start match** in the browser. Each external team can use a separate checkout. The **Local Practice** action in `ptf` can also manage all of your projects in one terminal.
+Open [Local Practice](https://programtheflag.dev/practice/local/). Select a map and choose **External**, **CPU** or **CPU - Advanced** for each team, then click **Apply settings**. Open **Connect bot** for your team, select Java, and run the complete command from this checkout. It runs your strategy in `bot/Controller.java`. Allow local-network access, then click **Start match** in the browser. Each external team can use a separate checkout. The **Local Practice** action in `ptf` can also manage all of your projects in one terminal.
 
 ## Tournament controller
 
@@ -201,9 +183,7 @@ returns to the lobby, where your controller must signal readiness again.
 ## Input timing
 
 Refresh active controls every 100 ms or faster, even when their values have not
-changed, and do not exceed the match's `maxInputRateHz`. The snapshot-driven
-example meets this cadence at the supported 10–20 Hz update rates, provided
-the callback remains responsive. If decisions run more slowly, refresh the
+changed, and do not exceed the match's `maxInputRateHz`. The starter runner handles this automatically. If decisions run more slowly, refresh the
 latest controls on a separate timer within the input limit; stop that timer
 when the controller closes or stops intentionally. Each controller sends its own input refreshes.
 
@@ -218,8 +198,10 @@ Keep calling `sendInputs` at your usual cadence. In hosted matches and tournamen
 the SDK automatically omits commands with three zero axes once it can verify that
 all IDs belong to your team. An accepted batch clears previous controls for any
 omitted units. An all-neutral batch still sends `inputs: []` to release controls.
-When using `BotRunner`, return explicit neutral commands to release controls.
-Returning an empty list from the strategy skips sending.
+
+On every `inputs` call, return one command per free unit on your team, even
+while waiting. Set all three axes to zero for neutral units. Returning an empty list
+from the strategy skips the entire send. The runner handles input pacing.
 
 ```java
 // Build one command per unit in the running snapshot callback.

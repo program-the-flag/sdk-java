@@ -21,14 +21,40 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class BotRunner {
     private BotRunner() {}
 
-    /** Assigned team.
+    /** A boundary at which a strategy can clear stored decisions. */
+    public enum ResetReason {
+        /** The match returned to the lobby or a new fixture started. */
+        MATCH,
+        /** The field reset during the same match. */
+        ROUND
+    }
+
+    /** Assigned team and simulation clock for this callback.
      * @param teamId team identifier
      * @param teamName display name
-     * @param config resolved fixture configuration including mirrored terrain */
-    public record Context(String teamId, String teamName, JsonNode config) {
+     * @param config resolved fixture configuration including mirrored terrain
+     * @param tick server tick of this snapshot or event, zero in the lobby */
+    public record Context(String teamId, String teamName, JsonNode config, long tick) {
         /** Read an independent snapshot of the resolved configuration.
          * @return configuration, or null before a fixture is configured */
         @Override public JsonNode config() { return config == null ? null : config.deepCopy(); }
+
+        /** Pauses freeze the simulation clock. Score breaks count toward match time.
+         * @return seconds since match start, or zero before configuration */
+        public double elapsedSeconds() {
+            int hz = config == null ? 0 : config.path("tickRateHz").asInt();
+            return hz > 0 ? (double) tick / hz : 0;
+        }
+
+        private Context atTick(long tick) {
+            return new Context(teamId, teamName, config, tick);
+        }
+
+        /** Construct a context in the lobby.
+         * @param teamId team identifier
+         * @param teamName display name
+         * @param config resolved fixture configuration */
+        public Context(String teamId, String teamName, JsonNode config) { this(teamId, teamName, config, 0); }
 
         /** Construct a context before a fixture is configured.
          * @param teamId team identifier
@@ -38,7 +64,13 @@ public final class BotRunner {
 
     /** Player-defined lobby setup and movement. */
     public interface Strategy {
-        /** Configure the team.
+        /** Clear stored decisions before the next match's setup or on a round reset event.
+         * The initial lobby and pauses do not trigger this callback.
+         * @param reason whether the entire match or just the field reset
+         * @param context assigned team and simulation clock at reset */
+        default void onReset(ResetReason reason, Context context) {}
+
+        /** Configure the team in the lobby.
          * @param state lobby snapshot
          * @param context assigned team
          * @return configuration */
@@ -46,7 +78,7 @@ public final class BotRunner {
             return new Protocol.ConfigureTeamPayload(context.teamName(), List.of());
         }
 
-        /** Compute movement.
+        /** Compute movement on running snapshots only. The runner may skip ticks.
          * @param state running snapshot
          * @param context assigned team
          * @return unit inputs */
@@ -85,6 +117,7 @@ public final class BotRunner {
         var team = practice ? "player" : required("PTF_TEAM_ID");
         var name = System.getenv("PTF_TEAM_NAME");
         var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+        var lifecycle = new Lifecycle(strategy);
         int retries = 0;
         while (true) {
             if (tournament) {
@@ -113,8 +146,7 @@ public final class BotRunner {
                     : new ProgramTheFlagClient(url, team, credential, "java-bot");
             var failure = new AtomicReference<RuntimeException>();
             var closed = new CompletableFuture<Void>();
-            var context = new AtomicReference<>(new Context(team, name));
-            client.lobbySetup(state -> strategy.setup(state, context.get()));
+            var inputs = lifecycle.bind(client, team, name, invite == null && !tournament && !practice);
             client.onReady(() -> status("ready"));
             client.onClose(() -> closed.complete(null));
             client.onClientError(error -> {
@@ -123,7 +155,6 @@ public final class BotRunner {
                     client.close();
                 }
             });
-            var inputs = new InputLoop();
             client.onError(error -> {
                 // A reset can reach the server before an input from the last running snapshot.
                 if (error.recoverable() && error.code().equals("invalid_phase")) return;
@@ -133,42 +164,6 @@ public final class BotRunner {
                     failure.compareAndSet(null, new IllegalStateException(error.code() + ": " + error.message()));
                     client.close();
                 }
-            });
-            client.onConfig(config -> {
-                var assigned = client.assignedTeamId();
-                var display = name;
-                if (display == null || display.isBlank()) {
-                    display = config.path("teamSetup").path(assigned).path("name").textValue();
-                    if (display == null) {
-                        for (var slot : config.path("teams")) {
-                            if (assigned.equals(slot.path("id").asText())) display = slot.path("name").asText();
-                        }
-                    }
-                }
-                context.set(new Context(assigned, display, config.deepCopy()));
-                var rate = Math.max(1, config.path("maxInputRateHz").asInt(1));
-                inputs.period = Math.ceilDiv(1_000_000_000L, rate);
-                inputs.interval = Math.ceilDiv(config.path("tickRateHz").asInt(1), rate);
-            });
-            client.onSnapshot((state, tick) -> {
-                if (!state.phase().equals("running")) {
-                    inputs.lastTick = -1;
-                    return;
-                }
-                if (inputs.mapper != null && !state.scores().equals(inputs.lastScore)) {
-                    inputs.lastScore = state.scores();
-                    System.out.println("PTF_STATUS " + inputs.mapper.createObjectNode().put("version", 1)
-                            .put("event", "score").set("scores", inputs.mapper.valueToTree(inputs.lastScore)));
-                }
-                if (tick >= inputs.lastTick && inputs.lastTick >= 0 && tick - inputs.lastTick < inputs.interval) return;
-                long now = System.nanoTime();
-                if (invite == null && !tournament && !practice && now < inputs.nextInput) return;
-                var commands = strategy.inputs(state, context.get());
-                if (!commands.isEmpty()) {
-                    client.sendInputs(commands);
-                    inputs.nextInput = Math.max(inputs.nextInput + inputs.period, now + inputs.period * 3 / 4);
-                }
-                inputs.lastTick = tick;
             });
             try (client; var listener = invite == null ? null : client.listenLocalPractice(
                     System.getenv().getOrDefault("PTF_LOCAL_ORIGIN", "https://programtheflag.dev"), invite)) {
@@ -231,7 +226,82 @@ public final class BotRunner {
         return http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
     }
 
+    // Keep match boundaries across connections, but start each connection with fresh pacing and config.
+    static final class Lifecycle {
+        private final Strategy strategy;
+        private long lastMatchTick = -1;
+        private long lastRoundId;
+
+        Lifecycle(Strategy strategy) { this.strategy = strategy; }
+
+        private void reset(Context context) {
+            lastMatchTick = -1;
+            lastRoundId = 0;
+            strategy.onReset(ResetReason.MATCH, context);
+        }
+
+        InputLoop bind(ProgramTheFlagClient client, String team, String name, boolean throttle) {
+            var inputs = new InputLoop();
+            var context = new AtomicReference<>(new Context(team, name));
+            client.lobbySetup(state -> {
+                // The reset event can arrive before or after this frame. Use the lobby transition once.
+                if (lastMatchTick >= 0) reset(context.get());
+                return strategy.setup(state, context.get());
+            });
+            client.onConfig(config -> {
+                var assigned = client.assignedTeamId();
+                var display = name;
+                if (display == null || display.isBlank()) {
+                    display = config.path("teamSetup").path(assigned).path("name").textValue();
+                    if (display == null) {
+                        for (var slot : config.path("teams")) {
+                            if (assigned.equals(slot.path("id").asText())) display = slot.path("name").asText();
+                        }
+                    }
+                }
+                context.set(new Context(assigned, display, config.deepCopy()));
+                var rate = Math.max(1, config.path("maxInputRateHz").asInt(1));
+                inputs.period = Math.ceilDiv(1_000_000_000L, rate);
+                inputs.interval = Math.ceilDiv(config.path("tickRateHz").asInt(1), rate);
+            });
+            client.onEvent((event, tick) -> {
+                if (event.kind().equals("round_reset") && event.eventId() > lastRoundId) {
+                    lastRoundId = event.eventId();
+                    strategy.onReset(ResetReason.ROUND, context.get().atTick(tick));
+                }
+            });
+            client.onSnapshot((state, tick) -> {
+                // A reconnect may skip the lobby and land in an already running or paused fixture.
+                if (inputs.firstSnapshot && !state.phase().equals("lobby") && tick < lastMatchTick) {
+                    reset(context.get().atTick(tick));
+                }
+                inputs.firstSnapshot = false;
+                if (!state.phase().equals("lobby")) lastMatchTick = tick;
+                if (!state.phase().equals("running")) {
+                    inputs.lastTick = -1;
+                    return;
+                }
+                if (inputs.mapper != null && !state.scores().equals(inputs.lastScore)) {
+                    inputs.lastScore = state.scores();
+                    System.out.println("PTF_STATUS " + inputs.mapper.createObjectNode().put("version", 1)
+                            .put("event", "score").set("scores", inputs.mapper.valueToTree(inputs.lastScore)));
+                }
+                if (tick >= inputs.lastTick && inputs.lastTick >= 0 && tick - inputs.lastTick < inputs.interval) return;
+                long now = System.nanoTime();
+                if (throttle && now < inputs.nextInput) return;
+                var commands = strategy.inputs(state, context.get().atTick(tick));
+                if (!commands.isEmpty()) {
+                    client.sendInputs(commands);
+                    inputs.nextInput = Math.max(inputs.nextInput + inputs.period, now + inputs.period * 3 / 4);
+                }
+                inputs.lastTick = tick;
+            });
+            return inputs;
+        }
+    }
+
     private static final class InputLoop {
+        boolean firstSnapshot = true;
         long interval = 1;
         long lastTick = -1;
         long period;

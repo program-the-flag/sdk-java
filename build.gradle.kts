@@ -1,38 +1,25 @@
 plugins {
     `java-library`
-    application
     `maven-publish`
 }
 
 group = "game.programtheflag"
 version = "0.1.0"
 
-application {
-    mainClass.set("game.programtheflag.PracticeExample")
-    applicationName = "ptf-practice-example"
+val starter = sourceSets.create("starter") {
+    java.srcDirs("bot", "scripts")
+    java.include("Controller.java", "Starter.java")
+    compileClasspath += sourceSets.main.get().output + configurations.runtimeClasspath.get()
 }
-
-// Build each controller separately so edits to one never affect the other.
-fun registerBot(sourceName: String, controller: String, prepareTask: String, outputDir: String): SourceSet {
-    val bot = sourceSets.create(sourceName) {
-        java.srcDirs("bot", "scripts")
-        java.include(controller, "Starter.java")
-        compileClasspath += sourceSets.main.get().output + configurations.runtimeClasspath.get()
-    }
-    val botJar = tasks.register<Jar>("${sourceName}Jar") {
-        archiveFileName.set("${sourceName}.jar")
-        destinationDirectory.set(layout.buildDirectory.dir(sourceName))
-        from(bot.output)
-    }
-    tasks.register<Sync>(prepareTask) {
-        into(layout.buildDirectory.dir(outputDir))
-        from(tasks.jar, botJar, configurations.runtimeClasspath)
-    }
-    return bot
+val starterJar = tasks.register<Jar>("starterJar") {
+    archiveFileName.set("starter.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("starter"))
+    from(starter.output)
 }
-
-val starter = registerBot("starter", "Controller.java", "prepareBot", "ptf-bot")
-registerBot("buildYourBot", "controller-build-your-bot.java", "prepareBuildYourBot", "ptf-build-your-bot")
+tasks.register<Sync>("prepareBot") {
+    into(layout.buildDirectory.dir("ptf-bot"))
+    from(tasks.jar, starterJar, configurations.runtimeClasspath)
+}
 
 tasks.register<JavaExec>("localPractice") {
     classpath = starter.runtimeClasspath + sourceSets.main.get().runtimeClasspath
@@ -128,14 +115,6 @@ tasks.withType<Jar>().configureEach {
     from(sdkLicense) {
         into("META-INF")
     }
-}
-
-tasks.register<JavaExec>("practice-example") {
-    group = "application"
-    description = "Run the circle-driving tutorial in a hosted Practice arena."
-    classpath = sourceSets.main.get().runtimeClasspath
-    mainClass.set(application.mainClass)
-    standardInput = System.`in`
 }
 
 tasks.register<JavaExec>("how-to-play-demo") {

@@ -4,6 +4,28 @@ From the standalone checkout, run `gradle javadoc` and open `build/docs/javadoc/
 
 `PlayerClient` holds one account session in memory and makes blocking HTTP calls. Its network methods throw `PlayerClient.ApiException` for a rejected request (inspect `status`, `code` and the message), `IOException` for I/O failures, and `InterruptedException` when interrupted. Empty HTTP responses become Jackson null nodes. Use the no-argument constructor for the hosted game or supply a server via `new PlayerClient(server)`.
 
+## Controller callbacks
+
+Pass a `BotRunner.Strategy` to `BotRunner.run`. Only `inputs` is required. Existing lambdas still work.
+
+| Callback | When it runs |
+| --- | --- |
+| `setup(state, context)` | In the lobby to choose a formation and team name. The runner handles readiness. |
+| `inputs(state, context)` | On running snapshots subject to the input rate limit. Pausing stops these calls. |
+| `onReset(BotRunner.ResetReason.MATCH, context)` | Before setup when play returns to the lobby, including a new tournament fixture. The initial lobby and lobby refreshes skip this callback. A reconnect that missed the lobby can also report a new match if the server tick went backwards. |
+| `onReset(BotRunner.ResetReason.ROUND, context)` | On a `round_reset` event during a match. A score without a field reset leaves the strategy alone. |
+
+`context.tick()` gives the snapshot or event tick. `context.elapsedSeconds()` divides it by the configured tick rate. Both start at zero each match, freeze during pauses and advance through score breaks. A round reset keeps the match clock. Calls can skip ticks.
+
+For a three-second opening, insert this inside the starter’s `inputs` loop after the team and jail checks, before testing `unit.carryingFlagId()`. Once the wait ends, the starter continues to sprint or steer home. Only a new match repeats the wait.
+
+```java
+if (context.elapsedSeconds() < 3) {
+    commands.add(new UnitInput(unit.id(), 0, 0, 0));
+    continue;
+}
+```
+
 ## Host a match from JSON
 
 With a signed-in account client named `api`, the following creates a match with reservable slots and prepares its host socket. The server accepts either a full `config` or overrides through `map` and `settings`. Combining those forms fails validation.
