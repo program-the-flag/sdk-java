@@ -146,7 +146,7 @@ public final class BotRunner {
                     : new ProgramTheFlagClient(url, team, credential, "java-bot");
             var failure = new AtomicReference<RuntimeException>();
             var closed = new CompletableFuture<Void>();
-            var inputs = lifecycle.bind(client, team, name, invite == null && !tournament && !practice);
+            var inputs = lifecycle.bind(client, team, name, invite == null && !practice);
             client.onReady(() -> status("ready"));
             client.onClose(() -> closed.complete(null));
             client.onClientError(error -> {
@@ -156,6 +156,10 @@ public final class BotRunner {
                 }
             });
             client.onError(error -> {
+                if (tournament && error.recoverable() && error.code().equals("match_finished")) {
+                    client.close();
+                    return;
+                }
                 // A reset can reach the server before an input from the last running snapshot.
                 if (error.recoverable() && error.code().equals("invalid_phase")) return;
                 if (error.code().equals("rate_limited")) {
@@ -288,11 +292,11 @@ public final class BotRunner {
                 }
                 if (tick >= inputs.lastTick && inputs.lastTick >= 0 && tick - inputs.lastTick < inputs.interval) return;
                 long now = System.nanoTime();
-                if (throttle && now < inputs.nextInput) return;
+                if (throttle && !inputs.canSend(now)) return;
                 var commands = strategy.inputs(state, context.get().atTick(tick));
                 if (!commands.isEmpty()) {
                     client.sendInputs(commands);
-                    inputs.nextInput = Math.max(inputs.nextInput + inputs.period, now + inputs.period * 3 / 4);
+                    inputs.sent(System.nanoTime());
                 }
                 inputs.lastTick = tick;
             });
@@ -300,7 +304,15 @@ public final class BotRunner {
         }
     }
 
-    private static final class InputLoop {
+    static final class InputLoop {
+        boolean canSend(long now) { return now - nextInput >= 0; }
+
+        // Measure from the actual send, not before a potentially slow callback.
+        // Allow jitter, but never bank idle time to send a backlog of snapshots.
+        void sent(long now) {
+            nextInput = Math.max(nextInput + period, now + period * 3 / 4);
+        }
+
         boolean firstSnapshot = true;
         long interval = 1;
         long lastTick = -1;

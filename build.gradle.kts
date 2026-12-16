@@ -11,6 +11,15 @@ val starter = sourceSets.create("starter") {
     java.include("Controller.java", "Starter.java")
     compileClasspath += sourceSets.main.get().output + configurations.runtimeClasspath.get()
 }
+val examples = sourceSets.create("examples") {
+    java.srcDir("examples")
+    compileClasspath += sourceSets.main.get().output + configurations.runtimeClasspath.get()
+}
+tasks.register<JavaExec>("playerExample") {
+    classpath = examples.runtimeClasspath + sourceSets.main.get().runtimeClasspath
+    mainClass.set("PlayerExample")
+}
+
 val starterJar = tasks.register<Jar>("starterJar") {
     archiveFileName.set("starter.jar")
     destinationDirectory.set(layout.buildDirectory.dir("starter"))

@@ -27,6 +27,19 @@ final class ClientLifecycleTest {
     private record Headers(String access, String credential, String team) {}
 
     @Test
+    void delayedTournamentFramesCannotSpendIdleTimeOnABurst() {
+        var loop = new BotRunner.InputLoop();
+        loop.period = Math.ceilDiv(1_000_000_000L, 15);
+        long now = loop.nextInput + 5_000_000_000L;
+        for (int i = 0; i < 300; i++, now += loop.period) {
+            assertTrue(loop.canSend(now));
+            loop.sent(now);
+            assertFalse(loop.canSend(now));
+            assertFalse(loop.canSend(now + loop.period / 2));
+        }
+    }
+
+    @Test
     void runnerRepeatsOpeningAndDeliversOneCallbackPerReset() throws Exception {
         record Call(String action, long tick, double seconds) {}
         var calls = new LinkedBlockingQueue<Call>();

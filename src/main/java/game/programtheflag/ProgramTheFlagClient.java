@@ -480,7 +480,7 @@ public final class ProgramTheFlagClient implements AutoCloseable {
         private ResetOrder resetOrder = ResetOrder.UNPAIRED;
         private long readySequence;
         private final CompletableFuture<Void> welcome = new CompletableFuture<>();
-        private final StateFrameDecoder decoder = new StateFrameDecoder();
+        private StateFrameDecoder decoder = new StateFrameDecoder();
         private final StringBuilder partialText = new StringBuilder();
         private final ByteArrayOutputStream partialBinary = new ByteArrayOutputStream();
         private final ArrayDeque<QueuedCommand> sends = new ArrayDeque<>();
@@ -766,6 +766,10 @@ public final class ProgramTheFlagClient implements AutoCloseable {
                         metrics = new ConnectionMetrics();
                     }
                     assignedTeamId = payload.path("teamId").textValue();
+                    // The terminal relay forwards the browser's welcome unchanged.
+                    if (role.equals("controller") && ("local-bot:" + assignedTeamId).equals(payload.get("connectionId").textValue())) {
+                        decoder = new StateFrameDecoder(true);
+                    }
                     welcome.complete(null);
                 }
                 case "match_config" -> {

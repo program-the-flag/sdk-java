@@ -17,7 +17,13 @@ final class StateFrameDecoder {
     private static final int KEYFRAME = 1;
     private static final int DYNAMIC = 2;
     private static final int MAX_TEAMS = 8;
-    private static final int MAX_UNITS = 200;
+    private final int maxUnits;
+
+    StateFrameDecoder() { this(false); }
+
+    StateFrameDecoder(boolean localPractice) {
+        maxUnits = localPractice ? 400 : 200;
+    }
     private static final int MAX_FLAGS = 32;
 
     private record UnitId(String id, String team, String archetype) {}
@@ -75,7 +81,7 @@ final class StateFrameDecoder {
                 }
             }
 
-            int unitCount = array(input, MAX_UNITS);
+            int unitCount = array(input, maxUnits);
             if (index != null && unitCount != index.units().size()) throw invalid("unit count differs from keyframe");
             var unitRows = new ArrayList<UnitRow>(unitCount);
             for (var i = 0; i < unitCount; i++) {
@@ -123,7 +129,7 @@ final class StateFrameDecoder {
         }
     }
 
-    private static Index parseIndex(long version, MessageUnpacker input) throws IOException {
+    private Index parseIndex(long version, MessageUnpacker input) throws IOException {
         tuple(input, 3);
         var teams = new ArrayList<String>();
         var units = new ArrayList<UnitId>();
@@ -136,7 +142,7 @@ final class StateFrameDecoder {
             if (!knownTeams.add(id)) throw invalid("duplicate team identity");
             teams.add(id);
         }
-        for (var count = array(input, MAX_UNITS); count > 0; count--) {
+        for (var count = array(input, maxUnits); count > 0; count--) {
             tuple(input, 3);
             var id = identifier(input);
             var team = identifier(input);
