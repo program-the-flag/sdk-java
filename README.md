@@ -102,7 +102,7 @@ client.connect().join();
 
 ## Browser-local Practice
 
-Open [Local Practice](https://programtheflag.dev/practice/local/). Select a map, set **Runners per team** and choose **External**, **CPU** or **CPU - Advanced** for each team, then click **Apply settings**. Open **Connect bot** for your team, select Java, and click **Copy command**. The browser starts waiting automatically. Run the command from this checkout. If you copy the text manually or clipboard access fails, return to the browser and click **Connect**. It runs your strategy in `bot/Controller.java`. Allow local-network access and wait for **Ready** before clicking **Start match**. **Reset match** keeps the current process running. To load edits, choose **Reconnect edited bot**, stop the old process if needed and run the fresh command. Check that the connection number changes. Each external team can use a separate checkout. The **Local Practice** action in `ptf` can also manage all of your projects in one terminal.
+Open [Local Practice](https://programtheflag.dev/practice/local/). Select a map, set **Runners per team** and choose **External**, **CPU**, **CPU - Advanced** or **xtreme-CPU** for each team, then click **Apply settings**. Open **Connect bot** for your team, select Java, and click **Copy command**. The browser starts waiting automatically. Run the command from this checkout. If you copy the text manually or clipboard access fails, return to the browser and click **Connect**. It runs your strategy in `bot/Controller.java`. Allow local-network access and wait for **Ready** before clicking **Start match**. **Reset match** keeps the current process running. To load edits, choose **Reconnect edited bot**, stop the old process if needed and run the fresh command. Check that the connection number changes. Each external team can use a separate checkout. The **Local Practice** action in `ptf` can also manage all of your projects in one terminal.
 
 ## Tournament controller
 
@@ -230,8 +230,8 @@ for validation and reconnect behavior.
 ## Hosted CPU teams
 
 A team's optional match-configuration `controllerType` is `"external"` (the
-default), `"cpu"` or `"cpu_advanced"`. The host selects the controller in the
-lobby. Both CPU types reject external SDK joins with `cpu_team`. Reset to the lobby and choose
+default), `"cpu"`, `"cpu_advanced"` or `"cpu_xtreme"`. The host selects the controller in the
+lobby. All three CPU types reject external SDK joins with `cpu_team`. Reset to the lobby and choose
 External before connecting an SDK controller. CPU inputs use the same replay
 format as external inputs.
 

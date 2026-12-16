@@ -25,6 +25,15 @@ final class ClientLifecycleTest {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     @Test
+    void jailbreakCooldownState() throws Exception {
+        var decoder = new StateFrameDecoder();
+        assertEquals(Map.of("blue", 450), decoder.decode(state("cooldown")).snapshot().jailbreakCooldownTicks());
+        var next = decoder.decode(state("cooldownDynamic")).snapshot();
+        assertEquals(Map.of("blue", 447), next.jailbreakCooldownTicks());
+        assertEquals(89, next.clock().secondsRemaining());
+    }
+
+    @Test
     void overtimeState() throws Exception {
         var decoder = new StateFrameDecoder();
         var first = decoder.decode(state("overtime")).snapshot();
@@ -417,6 +426,7 @@ final class ClientLifecycleTest {
             };
             try {
                 assertTrue(browser.connectBlocking(2, TimeUnit.SECONDS));
+                assertEquals("stateFrame=4", messages.poll(2, TimeUnit.SECONDS));
                 assertEquals("join", JSON.readTree(messages.poll(2, TimeUnit.SECONDS)).path("type").asText());
                 browser.send("""
                         {"type":"welcome","sequence":1,"tick":0,

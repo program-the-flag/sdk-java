@@ -340,7 +340,7 @@ public final class PlayerClient {
 
     /**
      * Create a practice lobby. Use presetId for an exercise. Use an empty object for the scripted course, mapId for a built-in field, or a released stage preset. The controller must signal readiness to start. Returns arenaId, hostWebsocketPath, controllerWebsocketPath and controllerCredential.
-     * For 1v1, a built-in field or a released stage, set {@code opponent} to {@code cpu_advanced} for a stronger opponent. The default is {@code cpu}.
+     * For 1v1, a built-in field or a released stage, set {@code opponent} to {@code cpu_advanced} or {@code cpu_xtreme} for a stronger opponent. The default is {@code cpu}.
      * @param setup Empty object for the scripted course, or exactly one of presetId for an exercise, mapId for a built-in field or preset with tournamentId, stage and side.
      * @return Practice descriptor with arenaId, socket paths and controllerCredential.
      * @throws ApiException if the service rejects the request
@@ -398,7 +398,7 @@ public final class PlayerClient {
     /**
      * As organizer, create an event with event.title, four entries in event.stages, optional event.manualAdvancement, event.format, event.standaloneGrandFinal, event.placementPreset and access settings. Returns the tournament, including id, config and rounds.
      * Stage settings accept only {@code seed}, {@code tickRateHz}, {@code updateRateHz},
-     * {@code maxInputRateHz}, {@code jailLockSeconds} and {@code roster}. Use the stage's {@code map} for geometry.
+     * {@code maxInputRateHz}, {@code jailLockSeconds}, {@code jailbreakCooldownSeconds} and {@code roster}. Use the stage's {@code map} for geometry.
      * @param setup Object with event.title and four entries in event.stages, optional event.manualAdvancement and access.
      * @return Created tournament with id, config and rounds.
      * @throws ApiException if the service rejects the request

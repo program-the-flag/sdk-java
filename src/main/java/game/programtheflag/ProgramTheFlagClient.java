@@ -236,7 +236,7 @@ public final class ProgramTheFlagClient implements AutoCloseable {
             }
             var querySeparator = uri.getRawQuery() == null ? "?" : "&";
             var metricsQuery = role.equals("controller") ? "&connectionMetrics=1&matchResult=1" : "";
-            var stateUri = URI.create(uri.toASCIIString() + querySeparator + "asymmetricMaps=1&diagonalJails=1&stateFrame=3" + metricsQuery);
+            var stateUri = URI.create(uri.toASCIIString() + querySeparator + "asymmetricMaps=1&diagonalJails=1&stateFrame=4" + metricsQuery);
             builder.buildAsync(stateUri, attempt)
                     .whenComplete((socket, failure) -> {
                         if (failure != null) attempt.fail(ErrorKind.TRANSPORT, "could not open WebSocket", failure);
@@ -525,6 +525,7 @@ public final class ProgramTheFlagClient implements AutoCloseable {
                 if (!welcome.isDone()) fail(ErrorKind.TRANSPORT, "timed out waiting for welcome", null);
             });
             try {
+                if (local && role.equals("controller")) webSocket.sendText("stateFrame=4", true);
                 send("join", payload);
                 webSocket.request(1);
             } catch (RuntimeException failure) {
@@ -804,6 +805,10 @@ public final class ProgramTheFlagClient implements AutoCloseable {
                 case "match_config" -> {
                     updateRoster(null);
                     StateFrameDecoder.jsonInteger(payload.get("seed"));
+                    if (payload.has("jailbreakCooldownSeconds")) {
+                        long duration = StateFrameDecoder.jsonInteger(payload.get("jailbreakCooldownSeconds"));
+                        if (duration < 1 || duration > 65535) throw new IllegalArgumentException("invalid jailbreak cooldown");
+                    }
                     if (!payload.path("field").isObject() || !payload.path("teams").isArray() ||
                             !payload.path("roster").isArray() || !payload.path("terrain").isArray()) {
                         throw new IllegalArgumentException("invalid match configuration");

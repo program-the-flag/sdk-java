@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 
 final class StateFrameDecoder {
@@ -39,9 +40,9 @@ final class StateFrameDecoder {
     Decoded decode(byte[] bytes) throws IOException {
         if (bytes.length > MAX_BYTES) throw invalid("frame size");
         try (var input = MessagePack.newDefaultUnpacker(bytes)) {
-            int size = array(input, 12);
+            int size = array(input, 13);
             long wire = integer(input);
-            if (!(wire == 2 && size == 11 || wire == 3 && size == 12)) {
+            if (!(wire == 2 && size == 11 || wire == 3 && size == 12 || wire == 4 && size == 13)) {
                 throw invalid("frame version");
             }
             var kind = integer(input);
@@ -122,7 +123,7 @@ final class StateFrameDecoder {
                 }
             }
             Protocol.MatchClock clock = null;
-            if (wire == 3) {
+            if (wire >= 3) {
                 tuple(input, 2);
                 if (!input.tryUnpackNil()) {
                     tuple(input, 2);
@@ -137,12 +138,20 @@ final class StateFrameDecoder {
                     }
                 }
             }
+            var cooldowns = new HashMap<String, Integer>();
+            if (wire == 4) {
+                tuple(input, scoreCount);
+                for (int i = 0; i < scoreCount; i++) {
+                    int ticks = (int) integer(input, 0, 65535 * 60);
+                    if (index != null && ticks > 0) cooldowns.put(index.teams().get(i), ticks);
+                }
+            }
             if (input.hasNext()) throw invalid("trailing data");
             if (index == null) return null;
             if (kind == KEYFRAME && (baseline == null || version >= baseline.version())) baseline = index;
             var fresh = version > latestVersion;
             if (fresh) latestVersion = version;
-            return new Decoded(new Protocol.StateSnapshot(phase, scores, teams, units, flags, clock), tick, fresh, kind == KEYFRAME);
+            return new Decoded(new Protocol.StateSnapshot(phase, scores, teams, units, flags, clock, cooldowns), tick, fresh, kind == KEYFRAME);
         }
     }
 

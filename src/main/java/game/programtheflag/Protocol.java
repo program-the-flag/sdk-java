@@ -3,6 +3,7 @@ package game.programtheflag;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
+import java.util.Map;
 
 /** Protocol-v2 data transfer types. */
 public final class Protocol {
@@ -181,6 +182,7 @@ public final class Protocol {
      * @param units Current state of every unit on the field, including jailed units.
      * @param flags Current flag positions, carriers and capture status.
      * @param clock Period clock or null for untimed play.
+     * @param jailbreakCooldownTicks Remaining active ticks per cooling jail, keyed by its owning team ID.
      */
     public record StateSnapshot(
             String phase,
@@ -188,7 +190,35 @@ public final class Protocol {
             List<TeamState> teams,
             List<UnitState> units,
             List<FlagState> flags,
-            MatchClock clock) {}
+            MatchClock clock,
+            Map<String, Integer> jailbreakCooldownTicks) {
+        /**
+         * Build a snapshot and normalize absent timers from older clients.
+         * @param phase Current simulation phase (lobby, running or paused).
+         * @param scores Match points by team, including flag captures and points for jailing the entire opposing roster.
+         * @param teams Teams participating in this match or fixture.
+         * @param units Current state of every unit on the field, including jailed units.
+         * @param flags Current flag positions, carriers and capture status.
+         * @param clock Period clock or null for untimed play.
+         * @param jailbreakCooldownTicks Remaining active ticks per cooling jail, keyed by its owning team ID.
+         */
+        public StateSnapshot {
+            jailbreakCooldownTicks = jailbreakCooldownTicks == null ? Map.of() : Map.copyOf(jailbreakCooldownTicks);
+        }
+        /**
+         * Build a snapshot without active cooldowns.
+         * @param phase Current simulation phase (lobby, running or paused).
+         * @param scores Match points by team, including flag captures and points for jailing the entire opposing roster.
+         * @param teams Teams participating in this match or fixture.
+         * @param units Current state of every unit on the field, including jailed units.
+         * @param flags Current flag positions, carriers and capture status.
+         * @param clock Period clock or null for untimed play.
+         */
+        public StateSnapshot(String phase, List<TeamScore> scores, List<TeamState> teams,
+                             List<UnitState> units, List<FlagState> flags, MatchClock clock) {
+            this(phase, scores, teams, units, flags, clock, Map.of());
+        }
+    }
 
     /**
      * A discrete occurrence such as a tag, jailbreak or score. Participant fields depend on the event kind.
@@ -200,6 +230,7 @@ public final class Protocol {
      * @param flagId Flag involved in the event, when applicable.
      * @param message Human-readable description for display or diagnostics.
      * @param position World-space event location when supplied.
+     * @param rejailedCount Free units caught at expiry, or null for other events.
      */
     public record GameEvent(
             long eventId,
@@ -209,7 +240,24 @@ public final class Protocol {
             String otherUnitId,
             String flagId,
             String message,
-            Vec2 position) {
+            Vec2 position,
+            Integer rejailedCount) {
+        /**
+         * Build an event without a cooldown expiry count.
+         * @param eventId Server-assigned identifier for this game event.
+         * @param kind Event discriminator, such as tagged, jailbreak or scored.
+         * @param teamId Team identifier used in the arena or tournament.
+         * @param unitId Identifier of the unit in the current roster.
+         * @param otherUnitId Other unit involved in the event, when applicable.
+         * @param flagId Flag involved in the event, when applicable.
+         * @param message Human-readable description for display or diagnostics.
+         * @param position World-space event location when supplied.
+         */
+        public GameEvent(long eventId, String kind, String teamId, String unitId,
+                         String otherUnitId, String flagId, String message, Vec2 position) {
+            this(eventId, kind, teamId, unitId, otherUnitId, flagId, message, position, null);
+        }
+
         /**
          * Build an event with no world position.
          * @param eventId Server-assigned identifier for this game event.
