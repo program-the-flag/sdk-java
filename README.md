@@ -4,9 +4,19 @@
 
 Working with a coding agent? See [controller instructions](AGENTS.md) for `bot/Controller.java`, offline checks and private Practice.
 
+## Quickstart
+
+Use JDK 21. On Windows, replace `./gradlew` with `.\gradlew.bat`. Run the following command from this checkout.
+
+```sh
+./gradlew play local --default
+```
+
+Your browser opens a 2v2 Local Practice match on Grass Field against the CPU. Allow local network access if prompted. Play starts automatically without signing in. [How to Play](https://programtheflag.dev/how-to-play.html) shows a first edit to `bot/Controller.java`. Save, close the match tab and rerun the command to load changes.
+
 ## 1. Capture a flag in the browser demo
 
-Open the [capture demo](https://programtheflag.dev/how-to-play.html#demo). On the **Browser** tab, paste the three JavaScript blocks into the console in order. To try the same demo from the SDK, select its tab and run the command below from the standalone checkout. Use JDK 21. On Windows, replace `./gradlew` with `gradlew.bat` in each command.
+Open the [capture demo](https://programtheflag.dev/documentation.html#demo). On the **Browser** tab, paste the three JavaScript blocks into the console in order. To try the same demo from the SDK, select its tab and run the command below from the standalone checkout. Use JDK 21. On Windows, replace `./gradlew` with `gradlew.bat` in each command.
 
 ```sh
 ./gradlew how-to-play-demo
@@ -24,7 +34,7 @@ The capture demo uses its own scripts. From this public SDK checkout, run `./gra
 
 ## 3. Edit your bot and test it offline
 
-Follow [Build your bot](https://programtheflag.dev/how-to-play.html#bot) to change only `returnWithFlag` in `bot/Controller.java`. Save, click **Reset match** in the browser, choose **Restart …** in the terminal, then wait for **Ready** with a new connection number and start the match again. Compare the carrier’s running turn with the original stop. The lesson includes the original function to undo the edit.
+Follow [Build your bot](https://programtheflag.dev/documentation.html#bot) to change only `returnWithFlag` in `bot/Controller.java`. Save, click **Reset match** in the browser, choose **Restart …** in the terminal, then wait for **Ready** with a new connection number and start the match again. Compare the carrier’s running turn with the original stop. The lesson includes the original function to undo the edit.
 
 After editing your strategy, run `./gradlew play bot test` or choose **Bots → Test my bot**. The [offline check](PLAYER_GUIDE.md#test-your-bot) runs the actual controller through a match and tournament, including resets, disconnects and a new roster. Append the path to a trusted `bot.toml` to test a separate project.
 
@@ -38,7 +48,7 @@ Already reserved a team in Games? In the player menu, check the server under **P
 
 In **Practice**, choose **Obstacle Course** or **1v1**, then **Start locally** or **Start online**. See [Practice exercises](PLAYER_GUIDE.md#practice-exercises). Run `./gradlew practice list` for IDs, `./gradlew practice --preset 1v1` for hosted play or `./gradlew play local --preset obstacle-course` for browser-hosted play. The player API exposes `practicePresets()`. Supply the chosen ID as `presetId` when creating Practice.
 
-For an official tournament, run `./gradlew tournament join TOURNAMENT_ID` from this checkout. The command builds your edited starter, registers or resumes your team, and waits for fixtures. For headless sign-in or a team key already issued by the website, see the [tournament launch instructions](PLAYER_GUIDE.md#enter-or-resume-from-a-terminal).
+For an official tournament, run `./gradlew tournament join TOURNAMENT_ID` from this checkout. For first registration, add `--team "Night Owls"` or save a default team name in **Profiles**. The command builds your edited starter, registers or resumes your team, and waits for fixtures. For headless sign-in or a team key already issued by the website, see the [tournament launch instructions](PLAYER_GUIDE.md#enter-or-resume-from-a-terminal).
 
 Your starter receives each fixture's resolved terrain and roster through `context.config()`. Use the current unit radius for wall clearance when planning a route. [Read the fixture map](BOT_CONTRACT.md#read-the-fixture-map).
 
@@ -57,7 +67,7 @@ For a local game, set `PTF_SERVER_URL` to the origin of the player's homepage.
 
 Join accepts the full ID or the unique eight-character ID in Games and obtains a fresh team key. To play again, run the same controller with the new ID. For an existing reservation, Games provides a command with your private environment. Pass `--replace` only to revoke its current key and disconnect its bot. Set `PTF_TEAM_NAME` for a custom team name and `PTF_MATCH_PASSWORD` for a private lobby. See [player workflows](PLAYER_GUIDE.md).
 
-The website has walkthroughs for [Practice](https://programtheflag.dev/how-to-play.html#practice), [hosting](https://programtheflag.dev/how-to-play.html#host), and [joining](https://programtheflag.dev/how-to-play.html#connect). For a local game, open those paths on your local origin.
+The website has walkthroughs for [Practice](https://programtheflag.dev/documentation.html#practice), [hosting](https://programtheflag.dev/documentation.html#host), and [joining](https://programtheflag.dev/documentation.html#connect). For a local game, open those paths on your local origin.
 
 To build a strategy for the shared `ptf` CLI, use `BotRunner.run(strategy)`.
 See `BOT_CONTRACT.md` in the export for the launch contract.

@@ -149,8 +149,16 @@ public final class Protocol {
      * Points scored by one team.
      * @param teamId Team identifier used in the arena or tournament.
      * @param score Number of points scored by the team.
+     * @param flagPickups Successful steals across the entire match.
      */
-    public record TeamScore(String teamId, long score) {}
+    public record TeamScore(String teamId, long score, long flagPickups) {}
+
+    /**
+     * Authoritative period clock.
+     * @param overtime True during sudden death.
+     * @param secondsRemaining Whole seconds remaining in this period, rounded up.
+     */
+    public record MatchClock(boolean overtime, long secondsRemaining) {}
 
     /**
      * Connection and command progress of one team.
@@ -172,13 +180,15 @@ public final class Protocol {
      * @param teams Teams participating in this match or fixture.
      * @param units Current state of every unit on the field, including jailed units.
      * @param flags Current flag positions, carriers and capture status.
+     * @param clock Period clock or null for untimed play.
      */
     public record StateSnapshot(
             String phase,
             List<TeamScore> scores,
             List<TeamState> teams,
             List<UnitState> units,
-            List<FlagState> flags) {}
+            List<FlagState> flags,
+            MatchClock clock) {}
 
     /**
      * A discrete occurrence such as a tag, jailbreak or score. Participant fields depend on the event kind.

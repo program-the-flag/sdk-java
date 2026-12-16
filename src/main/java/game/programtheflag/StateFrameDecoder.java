@@ -39,8 +39,9 @@ final class StateFrameDecoder {
     Decoded decode(byte[] bytes) throws IOException {
         if (bytes.length > MAX_BYTES) throw invalid("frame size");
         try (var input = MessagePack.newDefaultUnpacker(bytes)) {
-            tuple(input, 11);
-            if (integer(input) != 2) {
+            int size = array(input, 12);
+            long wire = integer(input);
+            if (!(wire == 2 && size == 11 || wire == 3 && size == 12)) {
                 throw invalid("frame version");
             }
             var kind = integer(input);
@@ -68,7 +69,7 @@ final class StateFrameDecoder {
             if (index != null && scoreCount != index.teams().size()) throw invalid("score count differs from keyframe");
             for (var i = 0; i < scoreCount; i++) {
                 var score = integer(input, 0, 0xffff_ffffL);
-                if (index != null) scores.add(new Protocol.TeamScore(index.teams().get(i), score));
+                if (index != null) scores.add(new Protocol.TeamScore(index.teams().get(i), score, 0));
             }
             tuple(input, scoreCount);
             for (var i = 0; i < scoreCount; i++) {
@@ -120,12 +121,28 @@ final class StateFrameDecoder {
                             unit.flag() == null ? null : index.flags().get(unit.flag()).id(), unit.jailLocked()));
                 }
             }
+            Protocol.MatchClock clock = null;
+            if (wire == 3) {
+                tuple(input, 2);
+                if (!input.tryUnpackNil()) {
+                    tuple(input, 2);
+                    clock = new Protocol.MatchClock(input.unpackBoolean(), integer(input, 0, 0xffff_ffffL));
+                }
+                tuple(input, scoreCount);
+                for (int i = 0; i < scoreCount; i++) {
+                    long pickups = integer(input, 0, 0xffff_ffffL);
+                    if (index != null) {
+                        var old = scores.get(i);
+                        scores.set(i, new Protocol.TeamScore(old.teamId(), old.score(), pickups));
+                    }
+                }
+            }
             if (input.hasNext()) throw invalid("trailing data");
             if (index == null) return null;
             if (kind == KEYFRAME && (baseline == null || version >= baseline.version())) baseline = index;
             var fresh = version > latestVersion;
             if (fresh) latestVersion = version;
-            return new Decoded(new Protocol.StateSnapshot(phase, scores, teams, units, flags), tick, fresh, kind == KEYFRAME);
+            return new Decoded(new Protocol.StateSnapshot(phase, scores, teams, units, flags, clock), tick, fresh, kind == KEYFRAME);
         }
     }
 

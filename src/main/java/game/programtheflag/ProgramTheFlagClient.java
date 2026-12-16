@@ -98,6 +98,7 @@ public final class ProgramTheFlagClient implements AutoCloseable {
     private volatile BiConsumer<Protocol.StateSnapshot, Long> snapshotHandler = (ignored, tick) -> {};
     private volatile BiConsumer<Protocol.GameEvent, Long> eventHandler = (ignored, tick) -> {};
     private volatile Runnable readyHandler = () -> {};
+    private volatile BiConsumer<JsonNode, Long> resultHandler = (ignored, tick) -> {};
     private volatile BiConsumer<Protocol.AckPayload, Long> ackHandler = (ignored, tick) -> {};
     private volatile BiConsumer<Protocol.PongPayload, Long> pongHandler = (ignored, tick) -> {};
     private volatile BiConsumer<Protocol.ScoreBreakPayload, Long> scoreBreakHandler = (ignored, tick) -> {};
@@ -234,8 +235,8 @@ public final class ProgramTheFlagClient implements AutoCloseable {
                 builder.header(CONTROLLER_TEAM_HEADER, URLEncoder.encode(teamId, StandardCharsets.UTF_8).replace("+", "%20"));
             }
             var querySeparator = uri.getRawQuery() == null ? "?" : "&";
-            var metricsQuery = role.equals("controller") ? "&connectionMetrics=1" : "";
-            var stateUri = URI.create(uri.toASCIIString() + querySeparator + "asymmetricMaps=1&diagonalJails=1" + metricsQuery);
+            var metricsQuery = role.equals("controller") ? "&connectionMetrics=1&matchResult=1" : "";
+            var stateUri = URI.create(uri.toASCIIString() + querySeparator + "asymmetricMaps=1&diagonalJails=1&stateFrame=3" + metricsQuery);
             builder.buildAsync(stateUri, attempt)
                     .whenComplete((socket, failure) -> {
                         if (failure != null) attempt.fail(ErrorKind.TRANSPORT, "could not open WebSocket", failure);
@@ -389,6 +390,15 @@ public final class ProgramTheFlagClient implements AutoCloseable {
      */
     public ProgramTheFlagClient onReady(Runnable handler) {
         readyHandler = Objects.requireNonNull(handler);
+        return this;
+    }
+
+    /** Receive the authoritative result when a hosted match or fixture ends.
+     * @param handler callback receiving the result payload and final tick
+     * @return this client
+     */
+    public ProgramTheFlagClient onMatchResult(BiConsumer<JsonNode, Long> handler) {
+        resultHandler = Objects.requireNonNull(handler);
         return this;
     }
 
@@ -771,6 +781,25 @@ public final class ProgramTheFlagClient implements AutoCloseable {
                         decoder = new StateFrameDecoder(true);
                     }
                     welcome.complete(null);
+                }
+                case "match_result" -> {
+                    var teams = payload.path("teams");
+                    var winner = payload.path("winner");
+                    if (!role.equals("controller") || !teams.isArray() || teams.size() < 2 || teams.size() > 8) {
+                        throw new IllegalArgumentException("invalid match result");
+                    }
+                    boolean found = winner.isNull();
+                    for (var team : teams) {
+                        if (!team.path("id").isTextual() || !team.path("name").isTextual()
+                                || !team.path("color").isTextual()
+                                || StateFrameDecoder.jsonInteger(team.get("score")) > 0xffffffffL
+                                || (team.has("flagPickups") && StateFrameDecoder.jsonInteger(team.get("flagPickups")) > 0xffffffffL)) {
+                            throw new IllegalArgumentException("invalid final team score");
+                        }
+                        found |= winner.equals(team.get("id"));
+                    }
+                    if (!found) throw new IllegalArgumentException("invalid winner");
+                    invoke(() -> resultHandler.accept(payload, tick));
                 }
                 case "match_config" -> {
                     updateRoster(null);

@@ -24,6 +24,18 @@ import java.util.concurrent.TimeUnit;
 final class ClientLifecycleTest {
     private static final ObjectMapper JSON = new ObjectMapper();
 
+    @Test
+    void overtimeState() throws Exception {
+        var decoder = new StateFrameDecoder();
+        var first = decoder.decode(state("overtime")).snapshot();
+        assertTrue(first.clock().overtime());
+        assertEquals(90, first.clock().secondsRemaining());
+        assertEquals(3, first.scores().get(1).flagPickups());
+        var next = decoder.decode(state("overtimeDynamic")).snapshot();
+        assertEquals(89, next.clock().secondsRemaining());
+        assertEquals(4, next.scores().get(1).flagPickups());
+    }
+
     private record Headers(String access, String credential, String team) {}
 
     @Test
@@ -234,6 +246,25 @@ final class ClientLifecycleTest {
     }
 
     @Test
+    void receivesFinalResultBeforeClose() throws Exception {
+        try (var server = new Fixture(); var client = server.client()) {
+            var result = new CompletableFuture<String>();
+            client.onMatchResult((payload, tick) -> result.complete(payload.path("winner").asText() + "@" + tick));
+            var connected = client.connect();
+            var peer = server.join();
+            welcome(peer);
+            connected.get(2, TimeUnit.SECONDS);
+            send(peer, "match_result", 45, """
+                    {"winner":"red","decision":"pickups","tournament":null,"teams":[
+                    {"id":"red","name":"Red","color":"#ff0000","score":0,"flagPickups":2},
+                    {"id":"blue","name":"Blue","color":"#0000ff","score":0,"flagPickups":1}]}
+                    """);
+            peer.close();
+            assertEquals("red@45", result.get(2, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
     void controllersSendTeamSetupBeforeReadiness() throws Exception {
         for (var role : List.of("controller", "practice")) {
             try (var server = new Fixture();
@@ -245,6 +276,7 @@ final class ClientLifecycleTest {
                 assertTrue(query.contains("asymmetricMaps=1"));
                 assertTrue(query.contains("diagonalJails=1"));
                 assertEquals(role.equals("controller"), query.contains("connectionMetrics=1"));
+                assertEquals(role.equals("controller"), query.contains("matchResult=1"));
                 assertEquals(new Headers("", "fixture", role.equals("practice") ? "" : teamId),
                         server.headers.poll(2, TimeUnit.SECONDS));
                 peer.send("""

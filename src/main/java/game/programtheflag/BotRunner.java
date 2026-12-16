@@ -15,6 +15,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** Runs the strategy selected by the Program the Flag CLI. */
@@ -146,6 +147,12 @@ public final class BotRunner {
                     : new ProgramTheFlagClient(url, team, credential, "java-bot");
             var failure = new AtomicReference<RuntimeException>();
             var closed = new CompletableFuture<Void>();
+            var completed = new AtomicBoolean();
+            Runnable finish = () -> {
+                completed.set(true);
+                client.close();
+            };
+            if (invite == null && !practice) client.onMatchResult((result, tick) -> finish.run());
             var inputs = lifecycle.bind(client, team, name, invite == null && !practice);
             client.onReady(() -> status("ready"));
             client.onClose(() -> closed.complete(null));
@@ -156,8 +163,8 @@ public final class BotRunner {
                 }
             });
             client.onError(error -> {
-                if (tournament && error.recoverable() && error.code().equals("match_finished")) {
-                    client.close();
+                if (invite == null && !practice && error.recoverable() && error.code().equals("match_finished")) {
+                    finish.run();
                     return;
                 }
                 // A reset can reach the server before an input from the last running snapshot.
@@ -185,8 +192,12 @@ public final class BotRunner {
                 Thread.sleep(2000);
                 continue;
             }
-            status("disconnected");
             if (failure.get() != null) throw failure.get();
+            if (completed.get() && !tournament) {
+                status("complete");
+                return;
+            }
+            status("disconnected");
             if (invite != null) return;
             if (tournament) retries = 0;
             else if (++retries >= 5) throw new IOException("Controller disconnected repeatedly");

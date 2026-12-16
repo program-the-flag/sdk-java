@@ -396,7 +396,7 @@ public final class PlayerClient {
         return request("GET", "tournament", null, Map.of());
     }
     /**
-     * As organizer, create an event with event.title, four entries in event.stages, optional event.manualAdvancement and access settings. Returns the tournament, including id, config and rounds.
+     * As organizer, create an event with event.title, four entries in event.stages, optional event.manualAdvancement, event.format, event.standaloneGrandFinal, event.placementPreset and access settings. Returns the tournament, including id, config and rounds.
      * Stage settings accept only {@code seed}, {@code tickRateHz}, {@code updateRateHz},
      * {@code maxInputRateHz}, {@code jailLockSeconds} and {@code roster}. Use the stage's {@code map} for geometry.
      * @param setup Object with event.title and four entries in event.stages, optional event.manualAdvancement and access.

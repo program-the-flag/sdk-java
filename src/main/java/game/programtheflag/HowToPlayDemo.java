@@ -26,7 +26,7 @@ public final class HowToPlayDemo {
 
     // Use the URL fragment to keep the one-use code out of HTTP requests.
     private static void openDemo(String origin, String code) {
-        String page = origin + "/how-to-play.html#demo";
+        String page = origin + "/documentation.html#demo";
         String url = page + "?java=" + code;
         String browser = System.getenv("PTF_DEMO_BROWSER");
         String os = System.getProperty("os.name");

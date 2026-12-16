@@ -128,7 +128,7 @@ tasks.withType<Jar>().configureEach {
 
 tasks.register<JavaExec>("how-to-play-demo") {
     group = "application"
-    description = "Pair a runner with the browser's How to Play capture demo."
+    description = "Pair a runner with the capture demo in Documentation."
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass.set("game.programtheflag.HowToPlayDemo")
 }
